@@ -10,6 +10,11 @@ ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=[])
 DATABASES = {
     "default": env.db("DATABASE_URL"),
 }
+# Riusa la connessione a Neon tra una richiesta e l'altra invece di aprirne
+# una nuova (handshake TCP+TLS) ogni volta. Le health check scartano le
+# connessioni chiuse da Neon quando va in scale-to-zero.
+DATABASES["default"]["CONN_MAX_AGE"] = env.int("DB_CONN_MAX_AGE", default=60)
+DATABASES["default"]["CONN_HEALTH_CHECKS"] = True
 
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
 

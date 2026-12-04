@@ -37,7 +37,11 @@ class TimeEntryViewSet(viewsets.ModelViewSet):
     ordering = ["-start_time"]
 
     def get_queryset(self):
-        queryset = TimeEntry.objects.select_related("project", "task", "user")
+        # select_related evita query per project/task/user;
+        # with_user_rate() evita la query per la tariffa su ogni riga.
+        queryset = TimeEntry.objects.select_related(
+            "project", "task", "user"
+        ).with_user_rate()
         if not self.request.user.is_staff:
             queryset = queryset.filter(user=self.request.user)
         return queryset

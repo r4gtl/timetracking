@@ -17,7 +17,9 @@ class ReportSummaryView(APIView):
         filters.is_valid(raise_exception=True)
         data = filters.validated_data
 
-        queryset = filter_report_queryset(request, data)
+        # list(): valuta il queryset UNA volta sola e lo riusa sia per il
+        # calcolo dei totali sia per il serializer (prima erano 2 query + N+1).
+        queryset = list(filter_report_queryset(request, data))
         report_data = compute_report_data(queryset)
 
         payload = {

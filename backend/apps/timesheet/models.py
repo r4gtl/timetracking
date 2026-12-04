@@ -20,6 +20,22 @@ class UserProjectRate(models.Model):
         return f"{self.user} @ {self.project} = {self.hourly_rate}"
 
 
+class TimeEntryQuerySet(models.QuerySet):
+    def with_user_rate(self):
+        """
+        Annota ogni time entry con la tariffa UserProjectRate (se esiste)
+        tramite una Subquery, così resolve_hourly_rate() non deve fare
+        una query per ogni riga (problema N+1).
+
+        Con N entry si passa da ~2N query a 1 sola query.
+        """
+        user_rate = UserProjectRate.objects.filter(
+            user=models.OuterRef("user"),
+            project=models.OuterRef("project"),
+        ).values("hourly_rate")[:1]
+        return self.annotate(_user_rate=models.Subquery(user_rate))
+
+
 class TimeEntry(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="time_entries"
@@ -42,6 +58,8 @@ class TimeEntry(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = TimeEntryQuerySet.as_manager()
+
     class Meta:
         ordering = ["-start_time"]
 
@@ -54,11 +72,18 @@ class TimeEntry(models.Model):
         return end - self.start_time
 
     def resolve_hourly_rate(self) -> Decimal | None:
-        user_rate = UserProjectRate.objects.filter(
-            user=self.user, project=self.project
-        ).first()
-        if user_rate is not None:
-            return user_rate.hourly_rate
+        # Priorità: tariffa utente/progetto > tariffa task > tariffa progetto.
+        if hasattr(self, "_user_rate"):
+            # Queryset annotato con with_user_rate(): nessuna query extra.
+            if self._user_rate is not None:
+                return self._user_rate
+        else:
+            # Fallback per istanze singole non annotate (es. services, admin).
+            user_rate = UserProjectRate.objects.filter(
+                user_id=self.user_id, project_id=self.project_id
+            ).first()
+            if user_rate is not None:
+                return user_rate.hourly_rate
 
         if self.task_id and self.task.hourly_rate is not None:
             return self.task.hourly_rate

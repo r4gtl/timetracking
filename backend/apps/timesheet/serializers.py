@@ -38,6 +38,7 @@ class TimeEntrySerializer(serializers.ModelSerializer):
         return obj.resolve_hourly_rate()
 
     def get_estimated_amount(self, obj):
+        # Con il queryset annotato questa chiamata non genera query.
         rate = obj.resolve_hourly_rate()
         if rate is None:
             return None

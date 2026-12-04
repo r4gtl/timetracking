@@ -6,7 +6,7 @@ from .models import TimeEntry
 def filter_report_queryset(request, data):
     queryset = TimeEntry.objects.select_related(
         "project", "project__client", "task", "user"
-    )
+    ).with_user_rate()
 
     if not request.user.is_staff:
         queryset = queryset.filter(user=request.user)
